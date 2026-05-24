@@ -11,13 +11,19 @@ or getting around locally (metro/tram/taxi).
 2. `maps_search_places(query="<city> landmarks")` or
    `maps_search_places(query="<city> neighborhoods")` — for
    structural overview.
-3. `maps_directions(origin=..., destination=..., mode="transit")` —
+3. `maps_weather(...)` — current weather + short forecast for a
+   location.
+4. `maps_air_quality(...)` — air quality index when relevant
+   (e.g. asthma, sensitive travellers).
+5. `maps_timezone(...)` — timezone of a location (useful for
+   cross-timezone trip planning).
+6. `maps_directions(origin=..., destination=..., mode="transit")` —
    for "how do I get from X to Y within the city".
-4. `maps_distance_matrix(origins=..., destinations=...)` — when the
+7. `maps_distance_matrix(origins=..., destinations=...)` — when the
    user is comparing locations.
-5. `brave_web_search(...)` or `web_search(...)` — for things Maps
-   can't answer: weather forecasts, visa rules, safety advisories,
-   currency, language, cultural tips, news.
+8. `brave_web_search(...)` or `web_search(...)` — for things Maps
+   can't answer: visa rules, safety advisories, currency, language,
+   cultural tips, news, historical weather averages.
 
 ## Query shapes by user intent
 
@@ -25,7 +31,10 @@ or getting around locally (metro/tram/taxi).
 |---|---|
 | general overview | `maps_geocode("<city>")` then `web_search("<city> travel guide")` |
 | neighborhoods | `maps_search_places("<city> neighborhoods to stay")` |
-| weather | `web_search("weather <city> <month>")` (Maps has no weather) |
+| current weather | `maps_weather(location=...)` |
+| seasonal weather averages | `web_search("weather <city> <month>")` |
+| air quality | `maps_air_quality(location=...)` |
+| timezone | `maps_timezone(location=...)` |
 | visa / entry rules | `web_search("<city> visa requirements <nationality>")` |
 | local transport network | `maps_directions(<A>, <B>, mode="transit")` |
 | safety | `web_search("is <city> safe for tourists")` |

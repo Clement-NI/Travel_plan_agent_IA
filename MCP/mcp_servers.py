@@ -63,16 +63,36 @@ def _enabled_servers() -> Dict[str, Dict[str, Any]]:
             "transport": "stdio",
         }
 
-    # ---- Google Maps (Node, free $200/mo credit, https://developers.google.com/maps) ----
-    # Accept either GOOGLE_MAPS_API_KEY (the MCP server's expected name)
-    # or GOOGLE_API_KEY (a common alias users keep in .env for the whole
-    # Google Cloud project) — the underlying key is the same.
+    # ---- Google Maps (Node) ----
+    # Using `@cablate/mcp-google-map` — an actively maintained community
+    # server. The original `@modelcontextprotocol/server-google-maps`
+    # was archived by Anthropic in 2025 (npm flagged it deprecated).
+    # cablate's package is a superset of the archived one — the 7 original
+    # tool names are preserved (maps_geocode, maps_search_places,
+    # maps_place_details, maps_distance_matrix, maps_elevation,
+    # maps_directions, maps_reverse_geocode) and it adds 11 more
+    # (maps_weather, maps_air_quality, maps_timezone, maps_batch_geocode,
+    # maps_search_along_route, plus composite tools).
+    #
+    # Accepts either env-var name — GOOGLE_MAPS_API_KEY is what the
+    # server actually reads, but users often keep the whole-project
+    # GOOGLE_API_KEY in .env. Same underlying credential.
+    #
+    # `GOOGLE_MAPS_ENABLED_TOOLS` (optional, comma-separated) restricts
+    # which tools the server registers — useful if you want to keep the
+    # LLM's context tight by exposing only the ones the skills use.
     maps_key = os.environ.get("GOOGLE_MAPS_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if maps_key:
+        maps_env = {"GOOGLE_MAPS_API_KEY": maps_key}
+        enabled = os.environ.get("GOOGLE_MAPS_ENABLED_TOOLS")
+        if enabled:
+            maps_env["GOOGLE_MAPS_ENABLED_TOOLS"] = enabled
         servers["google_maps"] = {
             "command": "npx",
-            "args": ["-y", "@modelcontextprotocol/server-google-maps"],
-            "env": {"GOOGLE_MAPS_API_KEY": maps_key},
+            # `--stdio` is critical: without it the server defaults to
+            # HTTP on :3000 and our stdio handshake hangs forever.
+            "args": ["-y", "@cablate/mcp-google-map", "--stdio"],
+            "env": maps_env,
             "transport": "stdio",
         }
 

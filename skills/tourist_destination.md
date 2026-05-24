@@ -12,6 +12,9 @@ WITHIN a city.
    to get opening hours, website, photos, full address.
 3. `maps_distance_matrix(...)` — for itinerary planning, to group
    attractions by travel time.
+4. `maps_batch_geocode(...)` — resolve up to 50 addresses in one call.
+   Use when building a multi-stop itinerary so you don't burn N round
+   trips on individual `maps_geocode` calls.
 4. `brave_local_search(query="<attraction type> <city>")` — fallback
    for local places if Maps isn't available.
 5. `web_search(...)` — for thematic guides Maps can't surface:

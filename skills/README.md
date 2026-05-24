@@ -43,3 +43,13 @@ The 4 non-transport skills prefer Google Maps (`maps_*`) tools when
 available, fall back to Brave Local Search (`brave_*`), then to the
 generic `web_search`. Maps activates when `GOOGLE_API_KEY` (or
 `GOOGLE_MAPS_API_KEY`) is set; Brave when `BRAVE_API_KEY` is set.
+
+Google Maps MCP: we use [`@cablate/mcp-google-map`](https://github.com/cablate/mcp-google-map)
+(actively maintained, drop-in superset of the archived Anthropic
+reference). 18 tools: the original 7 (`maps_geocode`,
+`maps_search_places`, `maps_place_details`, `maps_distance_matrix`,
+`maps_elevation`, `maps_directions`, `maps_reverse_geocode`) plus
+weather, air quality, timezone, batch geocoding, search-along-route,
+and a handful of composite helpers (`maps_explore_area`,
+`maps_plan_route`, `maps_compare_places`). Set `GOOGLE_MAPS_ENABLED_TOOLS`
+(comma-separated names) to keep the LLM's tool list tight.
