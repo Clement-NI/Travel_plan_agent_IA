@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import calendar
 import difflib
+import functools
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date as _date, timedelta
@@ -393,7 +395,66 @@ def parse_query(text: str) -> Optional[dict]:
 # ---------- mode handlers (call MCP tools directly) ----------
 
 def _iata(city: str) -> Optional[str]:
-    return IATA.get(city.lower().strip())
+    """Resolve a city name to an IATA code.
+
+    Two-tier lookup:
+      1. Static dict (sub-microsecond, ~33 European cities).
+      2. Duffel `/places/suggestions` over plain HTTPS, cached per
+         process. Adds ~200 ms on the first lookup of an unknown city,
+         then free for repeats.
+
+    Returns None if both tiers miss — caller falls back to LLM.
+    """
+    key = city.lower().strip()
+    if not key:
+        return None
+    if key in IATA:
+        return IATA[key]
+    return _iata_from_duffel(key)
+
+
+@functools.lru_cache(maxsize=512)
+def _iata_from_duffel(city: str) -> Optional[str]:
+    """Live IATA lookup via Duffel `/places/suggestions`.
+
+    Sync `httpx` call (not the async MCP subprocess) — keeps the
+    fast-path sync and avoids depending on the flights-mcp subprocess
+    being warm. Returns None on any failure (no key, network error,
+    no matches) so the caller punts to the LLM path, same as if the
+    static dict had missed.
+    """
+    token = os.environ.get("DUFFEL_API_KEY_LIVE")
+    if not token:
+        return None
+    try:
+        import httpx
+    except ImportError:
+        return None
+    try:
+        resp = httpx.get(
+            "https://api.duffel.com/places/suggestions",
+            headers={
+                "Accept": "application/json",
+                "Duffel-Version": "v2",
+                "Authorization": f"Bearer {token}",
+            },
+            params={"query": city},
+            timeout=8.0,
+        )
+        resp.raise_for_status()
+        data = resp.json().get("data", [])
+    except Exception:
+        return None
+
+    # Prefer actual airports; fall back to city-level entries whose
+    # iata_city_code Duffel also accepts as a search_flights argument.
+    for p in data:
+        if p.get("type") == "airport" and p.get("iata_code"):
+            return p["iata_code"]
+    for p in data:
+        if p.get("iata_code"):
+            return p["iata_code"]
+    return None
 
 
 def _get_tool(name: str):

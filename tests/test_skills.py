@@ -10,6 +10,7 @@ from datetime import date
 
 import pytest
 
+from MCP import skills as skills_mod
 from MCP.skills import (
     _detect_mode,
     _iata,
@@ -81,9 +82,56 @@ class TestIata:
         assert _iata("  LYON  ") == "LYS"
         assert _iata("Barcelona") == "BCN"
 
-    def test_unknown_city(self):
-        assert _iata("Atlantis") is None
+    def test_empty_returns_none_without_network(self, monkeypatch):
+        # Empty input must short-circuit BEFORE the Duffel fallback —
+        # otherwise we'd hit the network on every blank string.
+        _block_duffel(monkeypatch)
         assert _iata("") is None
+        assert _iata("   ") is None
+
+    def test_unknown_city_no_key_returns_none(self, monkeypatch):
+        # No DUFFEL key → fallback short-circuits → None, no network call.
+        monkeypatch.delenv("DUFFEL_API_KEY_LIVE", raising=False)
+        skills_mod._iata_from_duffel.cache_clear()
+        assert _iata("Atlantis") is None
+
+    def test_duffel_fallback_succeeds(self, monkeypatch):
+        # Static dict misses "Toulon" → falls back to Duffel → mocked
+        # response returns the right IATA.
+        skills_mod._iata_from_duffel.cache_clear()
+        monkeypatch.setenv("DUFFEL_API_KEY_LIVE", "fake_token")
+        _mock_duffel(monkeypatch, {
+            "data": [
+                {"type": "city", "iata_code": "TLN", "name": "Toulon"},
+                {"type": "airport", "iata_code": "TLN", "name": "Toulon–Hyères"},
+            ]
+        })
+        assert _iata("Toulon") == "TLN"
+
+    def test_duffel_fallback_prefers_airport(self, monkeypatch):
+        # Duffel returns city-level first, then airport — we should
+        # pick the airport entry.
+        skills_mod._iata_from_duffel.cache_clear()
+        monkeypatch.setenv("DUFFEL_API_KEY_LIVE", "fake_token")
+        _mock_duffel(monkeypatch, {
+            "data": [
+                {"type": "city",    "iata_code": "NYC", "name": "New York"},
+                {"type": "airport", "iata_code": "JFK", "name": "John F Kennedy"},
+            ]
+        })
+        assert _iata("New York") == "JFK"
+
+    def test_duffel_fallback_network_error_returns_none(self, monkeypatch):
+        # Any exception inside the Duffel call → None (no crash).
+        skills_mod._iata_from_duffel.cache_clear()
+        monkeypatch.setenv("DUFFEL_API_KEY_LIVE", "fake_token")
+
+        def _boom(*a, **k):
+            raise RuntimeError("network down")
+
+        import httpx
+        monkeypatch.setattr(httpx, "get", _boom)
+        assert _iata("Atlantis") is None
 
 
 # ---------- _detect_mode ----------
@@ -233,7 +281,6 @@ class TestParseQuery:
 
 def _freeze_today(monkeypatch):
     """Pin `date.today()` inside MCP.skills so parse_query is deterministic."""
-    import MCP.skills as skills_mod
 
     class _FrozenDate(skills_mod._date):
         @classmethod
@@ -241,3 +288,25 @@ def _freeze_today(monkeypatch):
             return TODAY
 
     monkeypatch.setattr(skills_mod, "_date", _FrozenDate)
+
+
+def _mock_duffel(monkeypatch, payload: dict):
+    """Replace `httpx.get` so the Duffel fallback returns `payload`."""
+    import httpx
+
+    class _FakeResp:
+        def __init__(self, data): self._data = data
+        def raise_for_status(self): pass
+        def json(self): return self._data
+
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: _FakeResp(payload))
+
+
+def _block_duffel(monkeypatch):
+    """Fail the test if Duffel is hit — for cases that must short-circuit."""
+    import httpx
+
+    def _no_net(*a, **k):
+        raise AssertionError("Duffel was called when it shouldn't have been")
+
+    monkeypatch.setattr(httpx, "get", _no_net)
