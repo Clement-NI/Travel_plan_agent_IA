@@ -213,6 +213,29 @@ _ROUTE_RE_BARE = re.compile(
 )
 
 
+# Time-of-day modifiers users glue onto the destination ("Paris to Lyon
+# morning", "to Lyon tomorrow evening"). The fast-path doesn't act on
+# time-of-day — the underlying MCP tools return whole-day results — so
+# we discard the token. Peeling happens BEFORE date detection so
+# "Lyon tomorrow morning" reduces to "Lyon tomorrow" → ("Lyon", "tomorrow").
+_TIME_OF_DAY_TOKENS = {
+    "morning", "afternoon", "evening", "night", "noon", "midnight",
+}
+
+
+def _peel_trailing_time_of_day(text: str) -> str:
+    """Strip a trailing time-of-day word from `text`, if any.
+
+    Returns text unchanged if the last token isn't a recognised
+    time-of-day modifier. Only peels ONE token — "Paris to Lyon morning
+    evening" is nonsensical, we don't try to recover.
+    """
+    parts = text.split()
+    if parts and parts[-1].lower() in _TIME_OF_DAY_TOKENS:
+        return " ".join(parts[:-1]).strip()
+    return text
+
+
 def _split_trailing_date(text: str, today: _date) -> tuple[str, str]:
     """Peel a trailing date phrase off `text`.
 
@@ -323,6 +346,13 @@ def parse_query(text: str) -> Optional[dict]:
     to_city = re.split(r"[.?!,;]", to_city, maxsplit=1)[0].strip()
     to_city = re.sub(r"[.?!,;:]+$", "", to_city).strip()
 
+    if not to_city:
+        return None
+
+    # ---- strip trailing time-of-day modifier ("Lyon morning" → "Lyon").
+    # The fast-path doesn't use time-of-day; doing this BEFORE the date
+    # peel also lets "Lyon tomorrow morning" reduce to "Lyon tomorrow".
+    to_city = _peel_trailing_time_of_day(to_city)
     if not to_city:
         return None
 

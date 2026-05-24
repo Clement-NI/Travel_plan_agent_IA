@@ -201,6 +201,33 @@ class TestParseQuery:
         assert out is not None
         assert out["to"] == "Aix en Provence"
 
+    def test_trailing_time_of_day_stripped(self, monkeypatch):
+        _freeze_today(monkeypatch)
+        for q, expected_date in [
+            ("flights from Paris to Lyon morning", TODAY),
+            ("flights from Paris to Lyon evening", TODAY),
+            ("flights from Paris to Lyon afternoon", TODAY),
+        ]:
+            out = parse_query(q)
+            assert out is not None, q
+            assert out["to"] == "Lyon", f"{q} → to={out['to']!r}"
+            assert out["date"] == expected_date
+
+    def test_time_of_day_combined_with_date(self, monkeypatch):
+        _freeze_today(monkeypatch)
+        # "Lyon tomorrow morning" → peel "morning" → "Lyon tomorrow" → date=tomorrow
+        out = parse_query("flights from Paris to Lyon tomorrow morning")
+        assert out is not None
+        assert out["to"] == "Lyon"
+        assert out["date"] == date(2026, 5, 15)
+
+    def test_legit_multiword_city_not_peeled(self, monkeypatch):
+        # "Saint-Exupery" is not a time-of-day token, so it must remain.
+        _freeze_today(monkeypatch)
+        out = parse_query("flights from Paris to Lyon Saint-Exupery")
+        assert out is not None
+        assert out["to"] == "Lyon Saint-Exupery"
+
 
 # ---------- helpers ----------
 
