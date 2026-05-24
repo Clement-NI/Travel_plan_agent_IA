@@ -7,24 +7,31 @@ base system prompt.
 
 ## Why
 
-The base system prompt only needs ~600 bytes of generic guardrails. The
-detailed routing rules (IATA tables, mode-specific tool sequences,
-worked examples) used to live there too, costing ~6 KB on every turn.
-Now they live here and are loaded only when needed.
+The base system prompt only needs ~1 KB of generic guardrails and a
+list of available skills. The detailed routing rules (IATA tables,
+mode-specific tool sequences, web-search query shapes) used to live
+in the prompt too, costing several KB on every turn. Now they live
+here and are loaded only when needed.
 
 Net effect:
-- Non-travel queries (calculator, time, web_search, file_read…) pay no
-  travel-prompt cost at all.
-- Travel queries pay the cost once — when the LLM calls
-  `load_skill(name='travel')` — instead of every turn.
+- Non-travel queries (calculator, time, generic chat) pay no
+  per-skill cost at all.
+- Each travel query pays the cost for ONLY the skill(s) it actually
+  needs — `traffic` for transport, `hotel` for lodging, etc.
 
 ## Adding a skill
 
 Drop a `<name>.md` file here. The first call to
-`load_skill(name='<name>')` will return its contents. Skill files can
-reference each other (e.g., a smaller `flights.md` could be loaded
-independently when only flights are needed).
+`load_skill(name='<name>')` will return its contents. You should also
+add a one-line entry in `configuration/langchain_system_prompt.py`
+so the LLM knows the skill exists and when to load it.
 
-Currently available:
-- **`travel.md`** — full routing rules for the 3 transport MCPs
-  (flights / trains / buses / "plan" multi-mode).
+## Currently available
+
+| Skill | Domain |
+|---|---|
+| `traffic.md` | flights / trains / buses (Duffel + SNCF + FlixBus MCPs) |
+| `hotel.md` | hotels, lodging, B&Bs, hostels, Airbnb |
+| `restaurant.md` | restaurants, food, cafés, cuisines |
+| `location.md` | about a city itself: geography, visa, weather, etc. |
+| `tourist_destination.md` | attractions, sightseeing, itineraries |

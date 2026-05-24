@@ -126,7 +126,7 @@ Three independent layers + the entry points wrap them:
 │                      │              │                          │
 │ Parses "X to Y on    │              │ Reads:                   │
 │ DATE", dispatches    │              │  • SYSTEM_PROMPT (2 KB)  │
-│ MCP tools in         │              │  • skills/travel.md      │
+│ MCP tools in         │              │  • skills/<domain>.md    │
 │ parallel.            │              │    (via load_skill tool, │
 │                      │              │     loaded on demand)    │
 │ ~3-10 s, no LLM.     │              │                          │
@@ -187,8 +187,10 @@ user types "TGV from Paris to Bordeaux on 2026-05-25"
             │
             ├─ reads slim system prompt (2 KB)
             │
-            ├─ if travel-related, calls load_skill("travel")
-            │    └─► reads skills/travel.md (5 KB of detailed rules)
+            ├─ picks the matching skill and calls load_skill("<name>")
+            │    └─► reads skills/<name>.md (~1-3 KB per domain:
+            │         traffic / hotel / restaurant / location /
+            │         tourist_destination)
             │
             └─ then makes tool calls per the loaded skill
 ```
@@ -209,7 +211,11 @@ LLM takes over with the skill loaded into context.
 | `MCP/mcp_servers.py` | 542 | Spawns 4 MCP server subprocesses; param/date/output adapters |
 | `MCP/sncf-mcp/sncf_server.py` | 277 | Our SNCF MCP — `plan_train_journey`, `find_train_station` |
 | `configuration/langchain_system_prompt.py` | 45 | Slim system prompt (~2 KB) |
-| `skills/travel.md` | — | On-demand travel skill (~5 KB) loaded via `load_skill` |
+| `skills/traffic.md` | — | Transport routing (flights / trains / buses) |
+| `skills/hotel.md` | — | Hotel / lodging search guidance |
+| `skills/restaurant.md` | — | Restaurant / food search guidance |
+| `skills/location.md` | — | About-a-city info (geography, visa, weather) |
+| `skills/tourist_destination.md` | — | Attractions, sightseeing, itineraries |
 | `CLI/cli.py` | 164 | Shared helpers (`build_agent`, `_extract_text`, `_fmt_args`) |
 | `eval/langsmith_eval.py` | ~210 | Push `cases.json` to LangSmith, run experiments, score |
 | `eval/cases.json` | 11 cases | Eval suite (calc, no-tool, transport single/multi/cross-border) |
@@ -294,7 +300,11 @@ D:\Agent AI\
 │
 ├── skills/
 │   ├── README.md
-│   └── travel.md                # loaded on demand by load_skill tool
+│   ├── traffic.md               # flights / trains / buses routing
+│   ├── hotel.md                 # lodging
+│   ├── restaurant.md            # food
+│   ├── location.md              # about-a-city info
+│   └── tourist_destination.md   # attractions / itineraries
 │
 ├── MCP/
 │   ├── Tools.py                 # built-in tools + load_skill

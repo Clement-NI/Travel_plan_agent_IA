@@ -172,10 +172,13 @@ def load_skill(name: str) -> str:
     prompt. Call this when a query enters a skill's domain.
 
     Currently available skills:
-      • `travel` — flights / trains / buses routing rules, IATA codes,
-                   multi-mode "plan" call patterns. Load whenever the
-                   user asks about flights, trains, buses, "plan",
-                   "trip", "from X to Y", "how to get to Y".
+      • `traffic`             — flights / trains / buses routing rules,
+                                IATA codes, multi-mode plan patterns.
+      • `hotel`               — lodging, B&Bs, hostels, Airbnb search.
+      • `restaurant`          — restaurants, food, cafés, cuisines.
+      • `location`            — about a city itself: geography, visa,
+                                weather, neighborhoods, local transport.
+      • `tourist_destination` — attractions, sightseeing, itineraries.
 
     Args:
         name: skill identifier (filename without `.md`).
