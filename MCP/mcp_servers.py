@@ -64,7 +64,10 @@ def _enabled_servers() -> Dict[str, Dict[str, Any]]:
         }
 
     # ---- Google Maps (Node, free $200/mo credit, https://developers.google.com/maps) ----
-    maps_key = os.environ.get("GOOGLE_MAPS_API_KEY")
+    # Accept either GOOGLE_MAPS_API_KEY (the MCP server's expected name)
+    # or GOOGLE_API_KEY (a common alias users keep in .env for the whole
+    # Google Cloud project) — the underlying key is the same.
+    maps_key = os.environ.get("GOOGLE_MAPS_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if maps_key:
         servers["google_maps"] = {
             "command": "npx",

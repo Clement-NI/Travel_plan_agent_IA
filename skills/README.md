@@ -29,12 +29,17 @@ so the LLM knows the skill exists and when to load it.
 
 ## Currently available
 
-| Skill | Domain |
-|---|---|
-| `flight.md` | Duffel flight search, IATA codes |
-| `train.md` | SNCF trains (`plan_train_journey`, `find_train_station`) |
-| `bus.md` | FlixBus (`search_locations` + `search_trips`) |
-| `hotel.md` | hotels, lodging, B&Bs, hostels, Airbnb |
-| `restaurant.md` | restaurants, food, cafés, cuisines |
-| `location.md` | about a city itself: geography, visa, weather, etc. |
-| `tourist_destination.md` | attractions, sightseeing, itineraries |
+| Skill | Domain | Primary tools |
+|---|---|---|
+| `flight.md` | flight search | `search_airports`, `search_flights` (Duffel) |
+| `train.md` | French trains | `plan_train_journey`, `find_train_station` (SNCF) |
+| `bus.md` | intercity buses | `search_locations`, `search_trips` (FlixBus) |
+| `hotel.md` | lodging | `maps_search_places` → `web_search` fallback |
+| `restaurant.md` | food | `maps_search_places` / `brave_local_search` |
+| `location.md` | about a city | `maps_geocode`, `maps_directions` + `web_search` |
+| `tourist_destination.md` | attractions / itineraries | `maps_search_places`, `maps_distance_matrix` |
+
+The 4 non-transport skills prefer Google Maps (`maps_*`) tools when
+available, fall back to Brave Local Search (`brave_*`), then to the
+generic `web_search`. Maps activates when `GOOGLE_API_KEY` (or
+`GOOGLE_MAPS_API_KEY`) is set; Brave when `BRAVE_API_KEY` is set.
