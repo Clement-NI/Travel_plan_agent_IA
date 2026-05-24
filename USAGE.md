@@ -189,8 +189,8 @@ user types "TGV from Paris to Bordeaux on 2026-05-25"
             │
             ├─ picks the matching skill and calls load_skill("<name>")
             │    └─► reads skills/<name>.md (~1-3 KB per domain:
-            │         traffic / hotel / restaurant / location /
-            │         tourist_destination)
+            │         flight / train / bus / hotel / restaurant /
+            │         location / tourist_destination)
             │
             └─ then makes tool calls per the loaded skill
 ```
@@ -211,7 +211,9 @@ LLM takes over with the skill loaded into context.
 | `MCP/mcp_servers.py` | 542 | Spawns 4 MCP server subprocesses; param/date/output adapters |
 | `MCP/sncf-mcp/sncf_server.py` | 277 | Our SNCF MCP — `plan_train_journey`, `find_train_station` |
 | `configuration/langchain_system_prompt.py` | 45 | Slim system prompt (~2 KB) |
-| `skills/traffic.md` | — | Transport routing (flights / trains / buses) |
+| `skills/flight.md` | — | Duffel flight search + IATA codes |
+| `skills/train.md` | — | SNCF train search + station resolution |
+| `skills/bus.md` | — | FlixBus 2-step lookup |
 | `skills/hotel.md` | — | Hotel / lodging search guidance |
 | `skills/restaurant.md` | — | Restaurant / food search guidance |
 | `skills/location.md` | — | About-a-city info (geography, visa, weather) |
@@ -300,7 +302,9 @@ D:\Agent AI\
 │
 ├── skills/
 │   ├── README.md
-│   ├── traffic.md               # flights / trains / buses routing
+│   ├── flight.md                # Duffel flight search
+│   ├── train.md                 # SNCF trains
+│   ├── bus.md                   # FlixBus buses
 │   ├── hotel.md                 # lodging
 │   ├── restaurant.md            # food
 │   ├── location.md              # about-a-city info

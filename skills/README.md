@@ -7,17 +7,18 @@ base system prompt.
 
 ## Why
 
-The base system prompt only needs ~1 KB of generic guardrails and a
-list of available skills. The detailed routing rules (IATA tables,
-mode-specific tool sequences, web-search query shapes) used to live
-in the prompt too, costing several KB on every turn. Now they live
-here and are loaded only when needed.
+The base system prompt only needs ~2 KB of generic guardrails and the
+list of available skills. Detailed routing rules (IATA tables, tool
+sequences, web-search query shapes) live here and are loaded only
+when needed.
 
 Net effect:
 - Non-travel queries (calculator, time, generic chat) pay no
   per-skill cost at all.
 - Each travel query pays the cost for ONLY the skill(s) it actually
-  needs — `traffic` for transport, `hotel` for lodging, etc.
+  needs — `flight` for flights, `hotel` for lodging, etc.
+- Multi-mode "plan" queries load `flight` + `train` + `bus` in
+  parallel.
 
 ## Adding a skill
 
@@ -30,7 +31,9 @@ so the LLM knows the skill exists and when to load it.
 
 | Skill | Domain |
 |---|---|
-| `traffic.md` | flights / trains / buses (Duffel + SNCF + FlixBus MCPs) |
+| `flight.md` | Duffel flight search, IATA codes |
+| `train.md` | SNCF trains (`plan_train_journey`, `find_train_station`) |
+| `bus.md` | FlixBus (`search_locations` + `search_trips`) |
 | `hotel.md` | hotels, lodging, B&Bs, hostels, Airbnb |
 | `restaurant.md` | restaurants, food, cafés, cuisines |
 | `location.md` | about a city itself: geography, visa, weather, etc. |

@@ -36,4 +36,4 @@ For each top result, list:
 - Don't invent prices, ratings, or live availability.
 - Don't recommend properties you got zero snippet content for.
 - Don't call `search_flights` / `plan_train_journey` / `search_trips` —
-  those are for the traffic skill.
+  those are for the `flight` / `train` / `bus` skills.

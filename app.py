@@ -11,7 +11,7 @@ What it does:
     - Reuses the same engine as `ask.py` / `chat.py`:
         1. Regex fast-path (MCP/skills.py) tries to answer without LLM
         2. Otherwise the LangChain agent handles it, with the slim system
-           prompt + on-demand `load_skill('traffic'/'hotel'/...)` for rules
+           prompt + on-demand `load_skill('flight'/'hotel'/...)` for rules
     - Per-session chat history persisted in `st.session_state`
     - Per-session checkpointer so multi-turn follow-ups work
       (including the "skill answered → next turn references those results"

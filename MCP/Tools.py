@@ -172,8 +172,9 @@ def load_skill(name: str) -> str:
     prompt. Call this when a query enters a skill's domain.
 
     Currently available skills:
-      • `traffic`             — flights / trains / buses routing rules,
-                                IATA codes, multi-mode plan patterns.
+      • `flight`              — Duffel flights, IATA codes.
+      • `train`               — SNCF trains, station resolution.
+      • `bus`                 — FlixBus 2-step lookup.
       • `hotel`               — lodging, B&Bs, hostels, Airbnb search.
       • `restaurant`          — restaurants, food, cafés, cuisines.
       • `location`            — about a city itself: geography, visa,

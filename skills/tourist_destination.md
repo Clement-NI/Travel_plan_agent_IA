@@ -34,4 +34,5 @@ attractions listed under each.
 
 - Don't pad with generic descriptions you'd write without sources.
 - Don't recommend booking links you didn't actually retrieve.
-- Don't extend this to inter-city transport (use the `traffic` skill).
+- Don't extend this to inter-city transport (use the `flight` / `train`
+  / `bus` skills).

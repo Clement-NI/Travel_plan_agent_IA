@@ -29,6 +29,6 @@ For deeper context on a single page, follow with `web_fetch(url)`.
 ## What NOT to do
 
 - Don't use `web_search` for transport BETWEEN cities — that's the
-  `traffic` skill (`search_flights`, `plan_train_journey`,
-  `search_trips`).
+  `flight` / `train` / `bus` skills (`search_flights`,
+  `plan_train_journey`, `search_trips`).
 - Don't generalise from training data; rely on the search results.
