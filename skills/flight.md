@@ -1,9 +1,22 @@
 # Flight skill
 
 Load when the user mentions flights, flying, planes, airlines, or
-airfare. Single tool: `search_flights` (Duffel-backed, real prices).
+airfare. Tools: `search_airports` (city → IATA), `search_flights`
+(Duffel-backed, real prices).
 
-## Tool
+## Resolve the city first
+
+If the user gave a city name and you don't know its IATA code (it's not
+in the table below), call `search_airports` first:
+
+```
+search_airports(query=<city or airport name>, limit=5)
+```
+
+Returns a list `<IATA>  <name>  (<city>, <country>)`. Pick the
+airport that matches the user's city; pass its IATA into `search_flights`.
+
+## Search flights
 
 ```
 search_flights(type='one_way', origin=<IATA>, destination=<IATA>,
@@ -29,8 +42,9 @@ Copenhagen=CPH, Stockholm=ARN, Oslo=OSL, Helsinki=HEL, Dublin=DUB,
 Warsaw=WAW, Prague=PRG, Budapest=BUD, Istanbul=IST.
 ```
 
-For a city not listed: make a best-guess 3-letter code; if
-`search_flights` returns an error, report that the city isn't covered.
+For a city not listed: call `search_airports(query=<city>)` to get the
+IATA code, then pass it into `search_flights`. If `search_airports`
+returns no matches, report that the city isn't covered.
 
 ## What to report
 

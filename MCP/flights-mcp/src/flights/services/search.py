@@ -3,6 +3,7 @@
 import logging
 from typing import Dict
 import json
+import httpx
 from mcp.server.fastmcp import FastMCP
 
 # Import all models through flight_search
@@ -13,6 +14,7 @@ from ..models.flight_search import (
 )
 from ..models.time_specs import TimeSpec
 from ..api import DuffelClient
+from ..config import get_api_token
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -278,3 +280,67 @@ async def search_multi_city(params: MultiCityRequest) -> str:
     except Exception as e:
         logger.error(f"Error searching flights: {str(e)}", exc_info=True)
         raise
+
+@mcp.tool()
+async def search_airports(query: str, limit: int = 5) -> str:
+    """Resolve a city or airport name to IATA codes via Duffel's
+    `/places/suggestions` endpoint. Use this BEFORE `search_flights`
+    when the user gave a free-text location and you don't already
+    know its IATA code.
+
+    Returns up to `limit` matches as a compact list. Each line:
+        <IATA>  <name>  (<city>, <country_code>)
+
+    Args:
+        query: free-text city or airport name
+               (e.g. "Lyon", "JFK", "Charles de Gaulle").
+        limit: max results to return (default 5).
+    """
+    token = get_api_token()
+    if not token:
+        return "Error: DUFFEL_API_KEY_LIVE not set; cannot search airports."
+
+    url = "https://api.duffel.com/places/suggestions"
+    headers = {
+        "Accept": "application/json",
+        "Duffel-Version": "v2",
+        "Authorization": f"Bearer {token}",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, headers=headers, params={"query": query})
+            resp.raise_for_status()
+            data = resp.json().get("data", [])
+    except httpx.HTTPStatusError as exc:
+        return (f"Error: Duffel returned {exc.response.status_code}: "
+                f"{exc.response.text[:200]}")
+    except Exception as exc:
+        logger.error(f"search_airports error for {query!r}: {exc}", exc_info=True)
+        return f"Error: {type(exc).__name__}: {exc}"
+
+    if not data:
+        return f"No places found matching {query!r}."
+
+    # Duffel returns both airports AND cities. Airports always have
+    # iata_code; cities have iata_city_code. Prefer airports — that's
+    # what search_flights expects as origin/destination.
+    airports = [p for p in data if p.get("type") == "airport" and p.get("iata_code")]
+    if not airports:
+        # Fall back to city-level entries (their iata_city_code can also
+        # be passed to search_flights — Duffel resolves to the city's
+        # main airport).
+        airports = [p for p in data if p.get("iata_code")]
+
+    if not airports:
+        return f"Found {len(data)} match(es) for {query!r} but none have an IATA code."
+
+    lines = [f"Found {len(airports)} match(es) for {query!r}:"]
+    for p in airports[:limit]:
+        iata = p["iata_code"]
+        name = p.get("name") or "(unnamed)"
+        city_name = ((p.get("city") or {}).get("name")) or p.get("city_name") or ""
+        country = p.get("iata_country_code") or ""
+        loc = f"{city_name}, {country}".strip(", ")
+        lines.append(f"  {iata}  {name}" + (f"  ({loc})" if loc else ""))
+    return "\n".join(lines)
