@@ -72,6 +72,45 @@ class TestParseDate:
         assert parse_date("2026-13-40", today=TODAY) is None
         assert parse_date("february 30", today=TODAY) is None
 
+    # ---- French ----
+
+    def test_french_today_tomorrow(self):
+        assert parse_date("aujourd'hui", today=TODAY) == TODAY
+        assert parse_date("demain", today=TODAY) == date(2026, 5, 15)
+        assert parse_date("après-demain", today=TODAY) == date(2026, 5, 16)
+        assert parse_date("apres-demain", today=TODAY) == date(2026, 5, 16)
+        assert parse_date("hier", today=TODAY) == date(2026, 5, 13)
+
+    def test_french_weekday_postfix(self):
+        # TODAY is Thursday. French "X prochain" = next upcoming X (not
+        # necessarily next week). So vendredi prochain from Thursday is
+        # tomorrow's Friday (2026-05-15), not 2026-05-22.
+        assert parse_date("lundi prochain", today=TODAY) == date(2026, 5, 18)
+        assert parse_date("vendredi prochain", today=TODAY) == date(2026, 5, 15)
+
+    def test_french_weekday_ce(self):
+        # "ce vendredi" → tomorrow (Friday, 2026-05-15).
+        assert parse_date("ce vendredi", today=TODAY) == date(2026, 5, 15)
+        # "ce jeudi" from Thursday → next Thursday (not today).
+        assert parse_date("ce jeudi", today=TODAY) == date(2026, 5, 21)
+
+    def test_french_bare_weekday(self):
+        assert parse_date("lundi", today=TODAY) == date(2026, 5, 18)
+        assert parse_date("dimanche", today=TODAY) == date(2026, 5, 17)
+
+    def test_french_in_n_days(self):
+        assert parse_date("dans 3 jours", today=TODAY) == date(2026, 5, 17)
+        assert parse_date("dans 2 semaines", today=TODAY) == date(2026, 5, 28)
+        assert parse_date("dans 1 jour", today=TODAY) == date(2026, 5, 15)
+
+    def test_french_month_day(self):
+        assert parse_date("15 mai", today=TODAY) == date(2026, 5, 15)
+        assert parse_date("15 mai 2027", today=TODAY) == date(2027, 5, 15)
+        # Unaccented month
+        assert parse_date("5 aout", today=TODAY) == date(2026, 8, 5)
+        # Accented month
+        assert parse_date("5 août", today=TODAY) == date(2026, 8, 5)
+
 
 # ---------- _iata ----------
 
@@ -151,6 +190,14 @@ class TestDetectMode:
     def test_explicit_plan_keywords(self):
         assert _detect_mode("plan a trip from Paris to Lyon") == "plan"
         assert _detect_mode("best way from Paris to Lyon") == "plan"
+
+    def test_french_mode_keywords(self):
+        assert _detect_mode("vol Paris Lyon") == "flight"
+        assert _detect_mode("avion vers Lyon") == "flight"
+        assert _detect_mode("autocar Paris Lyon") == "bus"
+        assert _detect_mode("voyage Paris Lyon") == "plan"
+        assert _detect_mode("itinéraire Paris Lyon") == "plan"
+        assert _detect_mode("meilleur moyen Paris Lyon") == "plan"
 
 
 # ---------- _split_trailing_date ----------
@@ -269,12 +316,92 @@ class TestParseQuery:
         assert out["to"] == "Lyon"
         assert out["date"] == date(2026, 5, 15)
 
-    def test_legit_multiword_city_not_peeled(self, monkeypatch):
-        # "Saint-Exupery" is not a time-of-day token, so it must remain.
+    def test_legit_multiword_city_kept_when_duffel_resolves(self, monkeypatch):
+        # When the FULL string resolves via Duffel, shrink doesn't fire.
         _freeze_today(monkeypatch)
+        skills_mod._iata_from_duffel.cache_clear()
+        monkeypatch.setenv("DUFFEL_API_KEY_LIVE", "fake_token")
+        _mock_duffel(monkeypatch, {"data": [
+            {"type": "airport", "iata_code": "LYS", "name": "Lyon Saint-Exupéry"},
+        ]})
         out = parse_query("flights from Paris to Lyon Saint-Exupery")
         assert out is not None
         assert out["to"] == "Lyon Saint-Exupery"
+
+    def test_unknown_trailing_word_shrunk_to_known_city(self, monkeypatch):
+        # User's underlying complaint: "Paris to Lyon <anything>" used to
+        # leave the junk glued onto to_city, missing the IATA lookup.
+        # Shrink now strips it down to the known prefix.
+        _freeze_today(monkeypatch)
+        monkeypatch.delenv("DUFFEL_API_KEY_LIVE", raising=False)
+        skills_mod._iata_from_duffel.cache_clear()
+        for q in [
+            "flights from Paris to Lyon foo",
+            "flights from Paris to Lyon next week",   # date phrase we don't parse
+            "flights from Paris to Lyon something",
+        ]:
+            out = parse_query(q)
+            assert out is not None, q
+            assert out["to"] == "Lyon", f"{q} → to={out['to']!r}"
+
+    def test_shrink_with_duffel_resolves_unknown_city(self, monkeypatch):
+        # "Newyork" isn't in the static dict. Duffel mock returns JFK.
+        _freeze_today(monkeypatch)
+        skills_mod._iata_from_duffel.cache_clear()
+        monkeypatch.setenv("DUFFEL_API_KEY_LIVE", "fake_token")
+        _mock_duffel(monkeypatch, {"data": [
+            {"type": "airport", "iata_code": "JFK", "name": "JFK"},
+        ]})
+        # "Newyork demain" → time/date peel pulls "demain" → "Newyork" → resolves
+        out = parse_query("flights from Paris to Newyork demain")
+        assert out is not None
+        assert out["to"] == "Newyork"
+        assert out["date"] == date(2026, 5, 15)
+
+    # ---- French ----
+
+    def test_french_demain_peels_off_city(self, monkeypatch):
+        # The original failing case from the user report.
+        _freeze_today(monkeypatch)
+        out = parse_query("flights from Paris to Newyork demain")
+        assert out is not None
+        assert out["from"] == "Paris"
+        assert out["to"] == "Newyork"  # "demain" was peeled off
+        assert out["mode"] == "flight"
+        assert out["date"] == date(2026, 5, 15)
+
+    def test_french_apres_demain_peels(self, monkeypatch):
+        _freeze_today(monkeypatch)
+        out = parse_query("from Paris to Lyon après-demain")
+        assert out is not None
+        assert out["to"] == "Lyon"
+        assert out["date"] == date(2026, 5, 16)
+
+    def test_french_weekday_postfix_peels(self, monkeypatch):
+        _freeze_today(monkeypatch)
+        out = parse_query("from Paris to Lyon lundi prochain")
+        assert out is not None
+        assert out["to"] == "Lyon"
+        assert out["date"] == date(2026, 5, 18)
+
+    def test_french_time_of_day_peels(self, monkeypatch):
+        _freeze_today(monkeypatch)
+        for q in [
+            "from Paris to Lyon matin",
+            "from Paris to Lyon soir",
+            "from Paris to Lyon après-midi",
+        ]:
+            out = parse_query(q)
+            assert out is not None, q
+            assert out["to"] == "Lyon", f"{q} → to={out['to']!r}"
+
+    def test_french_time_of_day_combined_with_date(self, monkeypatch):
+        _freeze_today(monkeypatch)
+        # "Lyon demain matin" → peel "matin" → "Lyon demain" → peel "demain"
+        out = parse_query("from Paris to Lyon demain matin")
+        assert out is not None
+        assert out["to"] == "Lyon"
+        assert out["date"] == date(2026, 5, 15)
 
 
 # ---------- helpers ----------

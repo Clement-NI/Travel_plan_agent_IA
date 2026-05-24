@@ -35,9 +35,14 @@ from typing import Optional
 # "wednsday", etc., without hijacking legitimate city names that happen
 # to vaguely resemble these.
 _DATE_WORDS = (
+    # English
     "today", "tomorrow", "yesterday",
     "monday", "tuesday", "wednesday", "thursday",
     "friday", "saturday", "sunday",
+    # French
+    "aujourd'hui", "demain", "hier", "après-demain", "apres-demain",
+    "lundi", "mardi", "mercredi", "jeudi",
+    "vendredi", "samedi", "dimanche",
 )
 
 
@@ -76,21 +81,34 @@ IATA: dict[str, str] = {
 _WEEKDAY = {
     "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
     "friday": 4, "saturday": 5, "sunday": 6,
+    # French
+    "lundi": 0, "mardi": 1, "mercredi": 2, "jeudi": 3,
+    "vendredi": 4, "samedi": 5, "dimanche": 6,
 }
 _MONTH = {m.lower(): i for i, m in enumerate(calendar.month_name) if m}
 _MONTH.update({m.lower(): i for i, m in enumerate(calendar.month_abbr) if m})  # jan/feb/...
+# French months — both accented and unaccented spellings.
+_MONTH.update({
+    "janvier": 1, "février": 2, "fevrier": 2, "mars": 3, "avril": 4,
+    "mai": 5, "juin": 6, "juillet": 7, "août": 8, "aout": 8,
+    "septembre": 9, "octobre": 10, "novembre": 11,
+    "décembre": 12, "decembre": 12,
+})
 
 
 def parse_date(phrase: str, *, today: Optional[_date] = None) -> Optional[_date]:
     """Convert a free-text date phrase to a `date`. Returns None on failure.
 
-    Handled shapes (case-insensitive):
-      • "2026-05-20"                      ISO date
-      • "today" / "tomorrow"
-      • "next monday" / "this friday"     next/this <weekday>
+    Handled shapes (case-insensitive, English + French):
+      • "2026-05-20"                              ISO date
+      • "today" / "tomorrow" / "day after tomorrow"
+      • "aujourd'hui" / "demain" / "après-demain" / "hier"
+      • "next monday" / "this friday"             next/this <weekday>
+      • "lundi prochain" / "ce vendredi"          French postfix modifier
       • "in 3 days" / "in 2 weeks"
-      • "may 20" / "20 may" / "may 20 2026" / "20 may 2026"
-      • empty / None                      → today
+      • "dans 3 jours" / "dans 2 semaines"
+      • "may 20" / "20 may" / "20 mai 2027"       month-day variants
+      • empty / None                              → today
     """
     today = today or _date.today()
     if not phrase or not phrase.strip():
@@ -107,14 +125,20 @@ def parse_date(phrase: str, *, today: Optional[_date] = None) -> Optional[_date]
         except ValueError:
             return None
 
-    if s == "today":
+    # ---- single-word today/tomorrow (EN + FR) ----
+    if s in ("today", "aujourd'hui", "aujourdhui"):
         return today
-    if s == "tomorrow":
+    if s in ("tomorrow", "demain"):
         return today + timedelta(days=1)
-    if s in ("day after tomorrow", "the day after tomorrow"):
+    if s in (
+        "day after tomorrow", "the day after tomorrow",
+        "après-demain", "apres-demain", "après demain", "apres demain",
+    ):
         return today + timedelta(days=2)
+    if s in ("yesterday", "hier"):
+        return today - timedelta(days=1)
 
-    # next/this <weekday>
+    # ---- English prefix: next/this <weekday> ----
     m = re.fullmatch(r"(next|this|on|this coming|coming)\s+(\w+)", s)
     if m and m.group(2) in _WEEKDAY:
         target = _WEEKDAY[m.group(2)]
@@ -123,22 +147,42 @@ def parse_date(phrase: str, *, today: Optional[_date] = None) -> Optional[_date]
             delta = delta or 7
         return today + timedelta(days=delta)
 
-    # bare weekday name → next occurrence
+    # ---- French postfix: <weekday> prochain/prochaine ----
+    m = re.fullmatch(r"(\w+)\s+(prochain|prochaine)", s)
+    if m and m.group(1) in _WEEKDAY:
+        target = _WEEKDAY[m.group(1)]
+        delta = (target - today.weekday()) % 7 or 7
+        return today + timedelta(days=delta)
+
+    # ---- French prefix: ce/cette <weekday> ----
+    m = re.fullmatch(r"(?:ce|cette)\s+(\w+)", s)
+    if m and m.group(1) in _WEEKDAY:
+        target = _WEEKDAY[m.group(1)]
+        delta = (target - today.weekday()) % 7
+        delta = delta or 7
+        return today + timedelta(days=delta)
+
+    # ---- bare weekday name → next occurrence (EN + FR share _WEEKDAY) ----
     if s in _WEEKDAY:
         delta = (_WEEKDAY[s] - today.weekday()) % 7
         delta = delta or 7
         return today + timedelta(days=delta)
 
-    # "in N days/weeks"
-    m = re.fullmatch(r"in\s+(\d+)\s+(day|days|week|weeks)", s)
+    # ---- "in N days/weeks" / "dans N jours/semaines" ----
+    m = re.fullmatch(
+        r"(?:in|dans)\s+(\d+)\s+(day|days|week|weeks|jour|jours|semaine|semaines)",
+        s,
+    )
     if m:
         n = int(m.group(1))
-        return today + timedelta(days=n * (7 if "week" in m.group(2) else 1))
+        unit = m.group(2)
+        is_week = "week" in unit or "semaine" in unit
+        return today + timedelta(days=n * (7 if is_week else 1))
 
     # "may 20" / "may 20 2026" / "20 may" / "20 may 2026"
     for pat in (
-        r"([a-z]+)\s+(\d{1,2})(?:\s+(\d{4}))?",   # may 20 [2026]
-        r"(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?",   # 20 may [2026]
+        r"([a-zà-ÿ]+)\s+(\d{1,2})(?:\s+(\d{4}))?",   # may/août 20 [2026]
+        r"(\d{1,2})\s+([a-zà-ÿ]+)(?:\s+(\d{4}))?",   # 20 may/août [2026]
     ):
         m = re.fullmatch(pat, s)
         if m:
@@ -169,10 +213,13 @@ def parse_date(phrase: str, *, today: Optional[_date] = None) -> Optional[_date]
 # Mode keywords. Order matters — more specific first.
 _MODE_KEYWORDS = {
     "train":  r"\b(tgv|train|trains|rail|sncf|ouigo|intercit[ée]s|ter)\b",
-    "flight": r"\b(flight|flights|fly|flying|plane|airline|airfare|airplane)\b",
-    "bus":    r"\b(bus|buses|coach|flixbus)\b",
+    "flight": r"\b(flight|flights|fly|flying|plane|airline|airfare|airplane|"
+              r"vol|vols|avion|avions)\b",
+    "bus":    r"\b(bus|buses|coach|flixbus|autobus|autocar|autocars)\b",
     "plan":   r"\b(plan|planning|itinerary|trip|options|alternatives|"
-              r"all options|best way|how (?:to|do i) get)\b",
+              r"all options|best way|how (?:to|do i) get|"
+              r"voyage|voyager|trajet|itin[ée]raire|comment aller|"
+              r"comment se rendre|meilleur moyen)\b",
 }
 
 
@@ -221,7 +268,11 @@ _ROUTE_RE_BARE = re.compile(
 # we discard the token. Peeling happens BEFORE date detection so
 # "Lyon tomorrow morning" reduces to "Lyon tomorrow" → ("Lyon", "tomorrow").
 _TIME_OF_DAY_TOKENS = {
+    # English
     "morning", "afternoon", "evening", "night", "noon", "midnight",
+    # French — both accented and unaccented spellings, hyphenated forms
+    "matin", "matinée", "matinee", "après-midi", "apres-midi", "aprem",
+    "soir", "soirée", "soiree", "nuit", "midi", "minuit",
 }
 
 
@@ -305,6 +356,35 @@ _TO_NOISE_TOKENS = {
 }
 
 
+def _shrink_to_known_city(to_city: str, max_drops: int = 3) -> str:
+    """Trim trailing junk off `to_city` by validating prefixes against
+    `_iata`.
+
+    The regex captures everything after "to " until the end of the
+    string, which often pulls in noise the date/time peelers don't
+    recognise ("Lyon foo", "Lyon next week", "Newyork demain" if
+    `demain` isn't in the date vocabulary). This helper progressively
+    drops trailing words and returns the LONGEST prefix that has a
+    known IATA code.
+
+    `_iata` consults the static dict first (sub-microsecond), then
+    falls back to Duffel `/places/suggestions` (cached). If nothing
+    resolves, returns the input unchanged so the caller can decide.
+
+    Bounded by `max_drops` to cap the number of Duffel calls per query.
+    """
+    parts = to_city.split()
+    if len(parts) <= 1:
+        return to_city
+    if _iata(to_city):
+        return to_city
+    for n in range(1, min(max_drops, len(parts) - 1) + 1):
+        candidate = " ".join(parts[:-n])
+        if _iata(candidate):
+            return candidate
+    return to_city
+
+
 def parse_query(text: str) -> Optional[dict]:
     """Extract (mode, from_city, to_city, date) from a free-text query.
 
@@ -365,6 +445,12 @@ def parse_query(text: str) -> Optional[dict]:
         if trailing:
             to_city = new_to
             date_phrase = trailing
+
+    # ---- shrink trailing junk against IATA lookup ("Lyon foo" → "Lyon").
+    # This catches any unrecognised trailing word the date/time peelers
+    # missed. If the full string already resolves (e.g. "Lyon
+    # Saint-Exupery" via Duffel), it's left alone.
+    to_city = _shrink_to_known_city(to_city)
 
     # If to_city still contains obvious noise words, the parse is shaky —
     # let the LLM handle the question.
