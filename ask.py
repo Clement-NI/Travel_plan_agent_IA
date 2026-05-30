@@ -82,6 +82,11 @@ from CLI.cli import build_agent, _extract_text, _fmt_args
 from configuration.langchain_system_prompt import SYSTEM_PROMPT
 from MCP.Tools import TOOLS  # noqa: F401  — side-effect: spawns MCP servers
 from MCP import skills
+from memory import memory_block_for_system_prompt
+
+# Inject saved long-term memories into the prompt (same trick as
+# chat.py). Empty memory = no-op.
+_PROMPT = SYSTEM_PROMPT + memory_block_for_system_prompt()
 
 # ---------- skills fast path ----------
 # Try a deterministic regex → MCP-tool route first. Skips the LLM entirely
@@ -112,11 +117,15 @@ if _use_ollama:
 else:
     from langchain_anthropic import ChatAnthropic
     _model_obj = ChatAnthropic(model=_model, temperature=0.0, max_tokens=4096)
-agent = build_agent(_model_obj, SYSTEM_PROMPT, TOOLS, checkpointer=InMemorySaver())
+agent = build_agent(_model_obj, _PROMPT, TOOLS, checkpointer=InMemorySaver())
 
 result = agent.invoke(
     {"messages": [{"role": "user", "content": question}]},
-    config={"configurable": {"thread_id": "ask"}},
+    config={
+        "configurable": {"thread_id": "ask"},
+        # Safety cap on the LangGraph tool-call loop — same as chat.py.
+        "recursion_limit": 15,
+    },
 )
 
 messages = result.get("messages", [])

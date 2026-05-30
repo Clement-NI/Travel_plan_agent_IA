@@ -196,6 +196,8 @@ def load_skill(name: str) -> str:
 
 
 from MCP.mcp_servers import get_mcp_tools  # noqa: E402
+from memory import set_preference, get_preference, delete_preference  # noqa: E402
+from rag import remember, recall, forget  # noqa: E402
 
 
 def mcp_tools():
@@ -220,5 +222,17 @@ TOOLS = [
     web_search,
     web_fetch,
     load_skill,
+    # Long-term memory — TWO complementary layers:
+    #   • Structured preferences (JSON, prompt-injected as defaults):
+    set_preference,
+    get_preference,
+    delete_preference,
+    #   • Free-text RAG memories (ChromaDB + Voyage embeddings,
+    #     queried on demand via semantic search):
+    remember,
+    recall,
+    forget,
+    # Short-term memory is the checkpointer wired in by each entry
+    # point (chat.py / ask.py / app.py).
     *mcp_tools(),
 ]

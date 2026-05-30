@@ -67,6 +67,13 @@ from CLI.cli import build_agent, _extract_text, _fmt_args
 from configuration.langchain_system_prompt import SYSTEM_PROMPT
 from MCP.Tools import TOOLS
 from MCP import skills
+from memory import memory_block_for_system_prompt
+
+# Append the long-term memory block to the system prompt so the LLM
+# starts every conversation already aware of the user's saved facts —
+# no `recall` call needed for things like "the user's home airport
+# is CDG". Empty memory → empty suffix (no prompt bloat).
+_PROMPT = SYSTEM_PROMPT + memory_block_for_system_prompt()
 
 if _use_ollama:
     from langchain_ollama import ChatOllama
@@ -80,8 +87,14 @@ else:
     from langchain_anthropic import ChatAnthropic
     _model_obj = ChatAnthropic(model=_model, temperature=0.0, max_tokens=4096)
 
-agent = build_agent(_model_obj, SYSTEM_PROMPT, TOOLS, checkpointer=InMemorySaver())
-config = {"configurable": {"thread_id": "chat"}}
+agent = build_agent(_model_obj, _PROMPT, TOOLS, checkpointer=InMemorySaver())
+config = {
+    "configurable": {"thread_id": "chat"},
+    # Safety cap on the LangGraph tool-call loop. Without this, a
+    # misbehaving model could chain dozens of tool calls per turn
+    # and burn through API quota / time before we notice.
+    "recursion_limit": 15,
+}
 
 print(f"Agent ready ({_model}). Type 'exit' or Ctrl-D to quit.")
 

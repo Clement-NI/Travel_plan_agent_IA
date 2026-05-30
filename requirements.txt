@@ -38,3 +38,12 @@ python-dotenv>=1.0.0
 ddgs>=6.0.0
 trafilatura>=1.12.0
 tzdata>=2024.1
+
+# --- Long-term semantic memory (RAG) ---
+# ChromaDB: local persistent vector store at ~/.travel_agent/rag/.
+# voyageai: API client for the embedder (Voyage AI free tier, 200M
+# tokens/month, no model download — recommended by Anthropic).
+# Both are lazy-imported in rag.py so a missing VOYAGE_API_KEY
+# degrades the RAG tools gracefully without crashing the agent.
+chromadb>=0.5.0
+voyageai>=0.2.0

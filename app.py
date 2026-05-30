@@ -62,6 +62,7 @@ from CLI.cli import build_agent, _extract_text, _fmt_args
 from configuration.langchain_system_prompt import SYSTEM_PROMPT
 from MCP.Tools import TOOLS
 from MCP import skills
+from memory import memory_block_for_system_prompt
 
 
 # ---------- page setup ----------
@@ -102,7 +103,12 @@ def _build_cached_agent(provider: str, model: str):
         chat = ChatGoogleGenerativeAI(model=model, temperature=0.0)
     else:
         raise ValueError(f"unknown provider {provider!r}")
-    return build_agent(chat, SYSTEM_PROMPT, TOOLS, checkpointer=InMemorySaver())
+    # Append saved long-term memories so the LLM treats them as defaults.
+    # Re-rendered each cached build, so a `remember` call mid-session
+    # takes effect after the next cache invalidation (e.g. provider/model
+    # change or a "New conversation" reset).
+    prompt = SYSTEM_PROMPT + memory_block_for_system_prompt()
+    return build_agent(chat, prompt, TOOLS, checkpointer=InMemorySaver())
 
 
 # ---------- sidebar: provider + model + reset ----------
@@ -278,7 +284,11 @@ if user_input:
                 try:
                     result = agent.invoke(
                         {"messages": [{"role": "user", "content": user_input}]},
-                        config={"configurable": {"thread_id": st.session_state.thread_id}},
+                        config={
+                            "configurable": {"thread_id": st.session_state.thread_id},
+                            # Safety cap on the LangGraph tool-call loop.
+                            "recursion_limit": 15,
+                        },
                     )
                 except Exception as exc:
                     st.error(f"[error] {exc}")

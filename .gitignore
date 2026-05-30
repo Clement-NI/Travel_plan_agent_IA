@@ -17,6 +17,12 @@ venv/
 .agent_history/
 .langgraph_api/
 
+# --- RAG vector store (only if TRAVEL_AGENT_RAG points inside the repo;
+# default is ~/.travel_agent/rag/ which is outside) ---
+rag_db/
+.chroma/
+chroma.sqlite3
+
 # --- editors ---
 .idea/
 .vscode/

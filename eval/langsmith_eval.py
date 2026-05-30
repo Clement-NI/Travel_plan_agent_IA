@@ -96,7 +96,13 @@ def _make_target(agent):
         thread_id = f"eval-{os.getpid()}-{id(inputs)}"
         result = agent.invoke(
             {"messages": [{"role": "user", "content": inputs["prompt"]}]},
-            config={"configurable": {"thread_id": thread_id}},
+            config={
+                "configurable": {"thread_id": thread_id},
+                # Safety cap on the LangGraph tool-call loop — same as
+                # chat.py / ask.py / app.py. Keeps a misbehaving model
+                # from running away during an eval batch.
+                "recursion_limit": 15,
+            },
         )
         messages = result.get("messages", [])
         final_text = ""
